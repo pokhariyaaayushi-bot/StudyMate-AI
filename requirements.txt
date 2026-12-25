@@ -1,0 +1,10 @@
+pymupdf
+chromadb
+sentence-transformers
+google-genai
+python-dotenv
+fastapi
+uvicorn
+python-multipart
+streamlit
+requests

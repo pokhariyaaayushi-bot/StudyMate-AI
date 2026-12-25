@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StudyMate AI</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="shell">
+    <!-- Far-left dark icon rail -->
+    <nav class="rail" aria-label="Primary navigation">
+      <div class="rail-logo" title="StudyMate AI">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+      </div>
+
+      <div class="rail-group">
+        <button class="rail-btn active" id="navChats" title="Conversations">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span class="rail-badge" id="chatCount">0</span>
+        </button>
+
+        <button class="rail-btn" id="navDocs" title="Documents &amp; Upload">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </button>
+
+        <button class="rail-btn" id="navToggleViewer" title="Toggle Document Viewer">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <line x1="12" y1="3" x2="12" y2="21"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="rail-spacer"></div>
+
+      <div class="rail-group">
+        <button class="rail-btn" id="themeBtn" title="Toggle Dark Mode">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Collapsible sidebar: Conversations / Documents -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">STUDYMATE AI</div>
+
+      <!-- Conversations panel -->
+      <div class="side-panel" id="chatsPanel">
+        <div class="search-box">
+          <input type="text" id="searchChats" placeholder="Search for conversation" autocomplete="off">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </div>
+
+        <button class="new-chat-btn" id="newChatBtn">+ New Conversation</button>
+
+        <div class="conv-groups" id="convGroups"></div>
+      </div>
+
+      <!-- Documents panel -->
+      <div class="side-panel hidden" id="docsPanel">
+        <label class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" accept="application/pdf" hidden>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <strong>Upload a PDF</strong>
+          <span>Click or drag a file here</span>
+        </label>
+        <div id="uploadStatus" class="status"></div>
+
+        <div class="group-label">YOUR DOCUMENTS</div>
+        <ul id="docList" class="doc-list"></ul>
+      </div>
+    </aside>
+
+    <!-- Main area: top bar + split document viewer & chat -->
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="bot-avatar">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            </svg>
+            <span class="status-dot"></span>
+          </div>
+          <div class="topbar-title-wrap">
+            <div class="topbar-title">StudyMate AI</div>
+            <div class="topbar-sub">Bot · <span id="chunkBadge">Loading...</span></div>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <span class="model-pill" id="modelPill">
+            <span class="spark">✦</span>
+            <span id="modelName">gemini-3.5-flash-lite</span>
+          </span>
+
+          <div class="scope-switch" role="group" aria-label="Search scope">
+            <button class="scope-btn active" id="scopeAll" type="button" title="Search across all indexed PDFs">All Docs</button>
+            <button class="scope-btn" id="scopeCurrent" type="button" title="Search only the active PDF">Current Doc</button>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button class="docs-toggle-btn" id="headerDocsBtn" type="button">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <line x1="9" y1="3" x2="9" y2="21"/>
+            </svg>
+            <span>Documents</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="doc-banner">
+        <span>Ask me about <strong id="bannerDocName">your documents</strong>.</span>
+        <button class="link-btn" id="viewDocBtn" type="button">Hide Doc</button>
+      </div>
+
+      <div class="workspace" id="workspace">
+        <!-- Center: PDF / Selectable Text Viewer -->
+        <section class="viewer-pane" id="viewerPane" aria-label="Document viewer">
+          <div class="viewer-stage" id="viewerStage">
+            <div class="viewer-empty" id="viewerEmpty">
+              <p>Select or upload a PDF to preview it here.</p>
+            </div>
+
+            <iframe id="pdfFrame" class="pdf-frame hidden" title="PDF Preview"></iframe>
+
+            <div id="textReader" class="text-reader hidden">
+              <div class="paper" id="paperContent"></div>
+            </div>
+
+            <!-- Floating selection popover (appears in Select Text mode) -->
+            <div class="sel-popover hidden" id="selPopover" role="toolbar" aria-label="Text actions">
+              <button type="button" data-action="explain">Explain</button>
+              <button type="button" data-action="summarise">Summarise</button>
+              <button type="button" data-action="rewrite">Rewrite</button>
+            </div>
+          </div>
+
+          <div class="viewer-toolbar">
+            <div class="tool-group">
+              <button class="tool-btn" id="zoomOutBtn" type="button" title="Zoom out (Text mode)">−</button>
+              <button class="tool-btn" id="zoomInBtn" type="button" title="Zoom in (Text mode)">+</button>
+              <button class="tool-btn text-btn" id="zoomResetBtn" type="button" title="Reset zoom">100%</button>
+              <span class="tool-divider"></span>
+              <button class="tool-btn mode-btn" id="modePdfBtn" type="button" title="PDF view">PDF</button>
+              <button class="tool-btn mode-btn" id="modeTextBtn" type="button" title="Select a text to Explain / Summarise / Rewrite">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"/>
+                  <path d="M13 13l7 3-3 1-1 3-3-7z"/>
+                </svg>
+                <span>Select text</span>
+              </button>
+            </div>
+
+            <div class="page-nav">
+              <button class="tool-btn" id="prevPageBtn" type="button" title="Previous page">‹</button>
+              <span class="page-label">Page <strong id="pageNum">1</strong> of <span id="pageTotal">1</span></span>
+              <button class="tool-btn" id="nextPageBtn" type="button" title="Next page">›</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: Chat Pane -->
+        <section class="chat-pane" aria-label="Chat">
+          <div id="messages" class="messages"></div>
+
+          <form id="askForm" class="composer">
+            <button type="button" class="clear-btn" id="clearChatBtn" title="Clear current conversation">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 6h18"/>
+                <path d="M19 6l-1 14H6L5 6"/>
+                <path d="M10 11v6"/>
+                <path d="M14 11v6"/>
+                <path d="M9 6V4h6v2"/>
+              </svg>
+            </button>
+
+            <div class="composer-input-wrap">
+              <input id="question" type="text" placeholder="Ask any question about your document" autocomplete="off">
+              <button type="submit" id="sendBtn" class="send-btn" title="Send">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" y1="2" x2="11" y2="13"/>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
