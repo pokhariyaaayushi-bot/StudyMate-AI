@@ -587,6 +587,12 @@ async function sendQuestion(question) {
     conv.doc = state.activeDoc;
   }
 
+  // Previous messages for follow-ups (taken before adding the new question)
+  const history = conv.messages
+    .filter((m) => !m.isError)
+    .slice(-6)
+    .map(({ role, content }) => ({ role, content }));
+
   conv.messages.push({ role: "user", content: question, time: nowTime(), sources: [] });
   saveConversations();
   renderConversations();
@@ -598,7 +604,7 @@ async function sendQuestion(question) {
 
   setBusy(true);
   try {
-    const payload = { question };
+    const payload = { question, history };
     if (state.searchScope === "current" && state.activeDoc) payload.doc = state.activeDoc;
     const res = await fetch("/ask", {
       method: "POST",
@@ -817,3 +823,73 @@ renderConversations();
 renderMessages();
 loadHealth();
 loadDocs();
+(() => {
+  const el = (tag, text = "", cls = "") => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = cls;
+    return node;
+  };
+  const post = (url, body) => fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  const dialog = el("dialog");
+  dialog.style.cssText = "width:min(560px,92vw);max-height:85vh;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);padding:22px";
+  document.body.appendChild(dialog);
+
+  const openBtn = el("button", "Quiz me", "docs-toggle-btn");
+  document.querySelector(".topbar-right").prepend(openBtn);
+
+  function show(...nodes) {
+    const close = el("button", "Close", "link-btn");
+    close.onclick = () => dialog.close();
+    dialog.replaceChildren(...nodes, el("br"), close);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  openBtn.onclick = async () => {
+    const doc = state.activeDoc;
+    if (!doc) return show(el("p", "Select a document first."));
+    show(el("p", `Making a quiz from ${doc}...`));
+    try {
+      const res = await post("/quiz", { doc });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
+      ask(doc, data.questions, 0, 0);
+    } catch (e) {
+      show(el("p", e.message || "Could not make a quiz."));
+    }
+  };
+
+  function ask(doc, questions, i, score) {
+    if (i >= questions.length) {
+      return show(el("h3", `Score: ${score} / ${questions.length}`));
+    }
+    const q = questions[i];
+    const feedback = el("div");
+    const buttons = q.options.map((option) => {
+      const b = el("button", option, "docs-toggle-btn");
+      b.style.cssText = "display:block;width:100%;margin:8px 0;text-align:left";
+      b.onclick = () => {
+        const correct = option === q.answer;
+        buttons.forEach((x) => (x.disabled = true));
+        b.style.borderColor = correct ? "var(--ok)" : "var(--err)";
+        post("/quiz/result", { doc, page: q.page, correct }).catch(() => {});
+
+        const source = el("button", `View p.${q.page}`, "src");
+        source.onclick = () => { dialog.close(); openDocument(doc, q.page, true); };
+        const next = el("button", "Next", "docs-toggle-btn");
+        next.onclick = () => ask(doc, questions, i + 1, score + (correct ? 1 : 0));
+        feedback.replaceChildren(
+          el("p", correct ? "Correct!" : `Answer: ${q.answer}`),
+          el("p", q.explanation), source, " ", next
+        );
+      };
+      return b;
+    });
+    show(el("h3", `${i + 1}. ${q.question}`), ...buttons, feedback);
+  }
+})();

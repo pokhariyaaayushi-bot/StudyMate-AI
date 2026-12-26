@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from index_and_search import collection, index_pdf
 from rag import LLM_MODEL, answer, run_text_action
+from quiz import make_quiz, record
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
@@ -41,6 +42,8 @@ def home():
 class AskRequest(BaseModel):
     question: str
     doc: Optional[str] = None
+    history: list[dict[str, str]] = []
+
 
 
 class ActionRequest(BaseModel):
@@ -165,7 +168,7 @@ def ask(req: AskRequest):
         raise HTTPException(status_code=400, detail="Question is empty.")
 
     doc_filter = req.doc.strip() if req.doc else None
-    text, sources = answer(question, doc_filter=doc_filter)
+    text, sources = answer(question, doc_filter=doc_filter, history=req.history)
     return {
         "answer": text,
         "sources": [
@@ -193,3 +196,28 @@ def text_action(req: ActionRequest):
     if req.doc and req.page:
         sources.append({"doc": req.doc, "page": req.page, "distance": 0.0})
     return {"answer": result, "sources": sources}
+class QuizRequest(BaseModel):
+    doc: str
+
+
+class QuizResult(BaseModel):
+    doc: str
+    page: int
+    correct: bool
+
+
+@app.post("/quiz")
+def quiz(req: QuizRequest):
+    try:
+        questions = make_quiz(req.doc)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Quiz failed: {e}")
+    if not questions:
+        raise HTTPException(status_code=422, detail="Couldn't make a quiz from this document.")
+    return {"questions": questions}
+
+
+@app.post("/quiz/result")
+def quiz_result(req: QuizResult):
+    record(req.doc, req.page, req.correct)
+    return {"ok": True}

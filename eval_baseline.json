@@ -1,0 +1,237 @@
+[
+  {
+    "question": "How can orchestrated tables establish network-wide behaviors, such as directing traffic from specific hosts through designated switches?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      84
+    ]
+  },
+  {
+    "question": "What are the primary buffer management strategies used when network router queues become full?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      34
+    ]
+  },
+  {
+    "question": "What is the core abstraction of generalized forwarding, and what types of local actions can be performed on arriving packets?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      85
+    ]
+  },
+  {
+    "question": "What are four common packet scheduling disciplines used to decide which packet to transmit next on a link?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      35
+    ]
+  },
+  {
+    "question": "How has the location of intelligence and computing evolved from the 20th-century phone network through pre-2005 and post-2005 Internet architectures?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      96
+    ]
+  },
+  {
+    "question": "How do individual routing algorithm components interact within a per-router control plane architecture?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      7
+    ]
+  },
+  {
+    "question": "How does a Network Address Translation (NAT) router process an outgoing datagram and update its translation table?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      65
+    ]
+  },
+  {
+    "question": "What are examples of individual datagram services and flow-level services defined by a network service model?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      10
+    ]
+  },
+  {
+    "question": "Under what network conditions does output port queuing become necessary, and what two main mechanisms are used to handle packet congestion?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      31
+    ]
+  },
+  {
+    "question": "What fields make up the standard IP datagram header, and what is the purpose of the Time-To-Live (TTL) field?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      40
+    ]
+  },
+  {
+    "question": "What are the key characteristics of a traditional per-router control plane compared to a logically centralized control plane in SDN?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      8
+    ]
+  },
+  {
+    "question": "How does hierarchical addressing and route aggregation simplify the advertisement of routing information to the wider Internet?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      57
+    ]
+  },
+  {
+    "question": "What three major features present in IPv4 datagrams were intentionally omitted from the IPv6 datagram format?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      68
+    ]
+  },
+  {
+    "question": "What are the two core functions used by the network layer to move packets from a sending host to a receiving host?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      1
+    ]
+  },
+  {
+    "question": "According to Internet architectural principles, what are the three cornerstone beliefs regarding connectivity, protocols, and the placement of network intelligence?",
+    "doc": "Unit-4.pdf",
+    "pages": [
+      93
+    ]
+  },
+  {
+    "question": "What is the primary function of the Service Abstraction Layer within the OpenDaylight controller architecture?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      96
+    ]
+  },
+  {
+    "question": "During an iteration of the distance vector algorithm, what specific actions do all nodes perform upon receiving distance vectors from their neighbors?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      43
+    ]
+  },
+  {
+    "question": "How does a dual-homed customer network prevent transit traffic from flowing between two provider networks through it?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      77
+    ]
+  },
+  {
+    "question": "What are the core differences between managing individual devices via CLI, querying device data with SNMP, and utilizing NETCONF/YANG?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      106
+    ]
+  },
+  {
+    "question": "What sequence of events occurs among neighboring nodes when a local link cost change is detected in a distance vector routing scheme?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      51
+    ]
+  },
+  {
+    "question": "Why do link-state routing protocols naturally prevent routing loops compared to distance-vector protocols?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      14
+    ]
+  },
+  {
+    "question": "What fundamental factor makes policy considerations much more dominant in inter-AS routing than in intra-AS routing?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      79
+    ]
+  },
+  {
+    "question": "Which specific protocols and configuration tools are covered under the network layer control plane roadmap?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      65
+    ]
+  },
+  {
+    "question": "What is the purpose of an SNMP Trap message sent from an agent to a manager?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      108
+    ]
+  },
+  {
+    "question": "Under what network conditions can Dijkstra's algorithm lead to route oscillations?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      31
+    ]
+  },
+  {
+    "question": "Which topics are outlined in the network layer control plane roadmap?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      100
+    ]
+  },
+  {
+    "question": "What information does a switch convey to an OpenFlow controller using a packet-in message?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      92
+    ]
+  },
+  {
+    "question": "What are the primary management and innovation advantages of utilizing a logically centralized control plane in software-defined networking?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      80
+    ]
+  },
+  {
+    "question": "How can an OpenFlow controller modify flow entries in a switch's tables?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      91
+    ]
+  },
+  {
+    "question": "In step-by-step executions of Dijkstra's algorithm, how are the shortest path costs and predecessor nodes updated for adjacent nodes not yet in set N'?",
+    "doc": "Unit-5.pdf",
+    "pages": [
+      19
+    ]
+  },
+  {
+    "question": "Who won the 2011 Cricket World Cup?",
+    "doc": null,
+    "pages": []
+  },
+  {
+    "question": "How does photosynthesis work?",
+    "doc": null,
+    "pages": []
+  },
+  {
+    "question": "What is the capital of France?",
+    "doc": null,
+    "pages": []
+  },
+  {
+    "question": "Explain Newton's third law.",
+    "doc": null,
+    "pages": []
+  },
+  {
+    "question": "How do you make pasta?",
+    "doc": null,
+    "pages": []
+  }
+]

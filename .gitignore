@@ -4,3 +4,5 @@ venv/
 __pycache__/
 *.py[cod]
 .venv/
+uploads/
+quiz_stats.json

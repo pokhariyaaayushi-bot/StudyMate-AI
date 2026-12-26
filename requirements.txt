@@ -8,3 +8,6 @@ uvicorn
 python-multipart
 streamlit
 requests
+rank-bm25
+scikit-learn
+numpy

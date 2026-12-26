@@ -1,171 +1,233 @@
 import os
+import re
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)   # override=True so .env beats any old environment value
+load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)
 
+import pymupdf as fitz
+from chromadb.api.types import Where
 from google import genai
 from google.genai import types
+from rank_bm25 import BM25Okapi
+from sentence_transformers import CrossEncoder
 
-from index_and_search import model, collection   # embedding model + vector DB
+from index_and_search import model, collection
 
-# ---------- Config ----------
-LLM_MODEL = "gemini-3.5-flash-lite"   # if "not found", check AI Studio for the current free model name
-MAX_DISTANCE = 0.6               # in-document ~0.33-0.40, out-of-document ~0.67+ in your tests
-TOP_K = 4
+LLM_MODEL = "gemini-3.5-flash-lite"
+MAX_DISTANCE = 0.6
+CANDIDATES = 20
+MAX_PAGES = 6
 
 SYSTEM_PROMPT = (
-    "You are a study assistant. Answer the question using ONLY the provided "
-    "sources. After each fact, cite the source like [doc, p.3]. "
-    "If the sources do not contain the answer, say exactly: "
-    "\"I couldn't find this in the uploaded documents.\" "
-    "Do not use outside knowledge."
+    "You are a study assistant. Use ONLY the facts in the provided sources and page images. "
+    "Cite them like [doc.pdf, p.3]. Match the length to the request. For a 10-mark or "
+    "detailed answer, write an introduction, headed sections that explain each point and "
+    "how the points connect, any example or diagram description from the sources, and a "
+    "conclusion. Do not add outside facts. If the sources only partly cover the question, "
+    "answer that part and say what is missing. If they don't cover it at all, say: "
+    "\"I couldn't find this in the uploaded documents.\""
 )
-
 NOT_FOUND = "I couldn't find this in the uploaded documents."
 
 api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
 if not api_key:
     raise SystemExit("GEMINI_API_KEY not found. Add it to your .env file.")
-
 client = genai.Client(api_key=api_key)
 
+reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
 
-# ---------- Retrieval ----------
-def retrieve(question, top_k=TOP_K, doc_filter=None):
+
+def rewrite_question(question, history):
+    chat = "\n".join(f"{m['role']}: {m['content'][:500]}" for m in history or [])
+    prompt = (
+        f"Chat so far:\n{chat}\n\nLatest message: {question}\n\n"
+        "Write a short search query naming only the topic being asked about. "
+        "Resolve words like 'that' using the chat. Drop requests about length or marks. "
+        "Return only the query."
+    )
+    try:
+        response = client.models.generate_content(model=LLM_MODEL, contents=prompt)
+        return (response.text or "").strip() or question
+    except Exception:
+        return question
+
+
+def requested_pages(question):
+    match = re.search(
+        r"\b(?:pages?|pg\.?|p\.)\s*(?:no\.?\s*)?(\d+)(?:\s*(?:-|–|to|and|&)\s*(\d+))?",
+        question, re.IGNORECASE,
+    )
+    if not match:
+        return []
+    first = int(match.group(1))
+    last = int(match.group(2) or first)
+    return list(range(first, min(last, first + MAX_PAGES - 1) + 1))
+
+
+def page_chunks(doc, page):
+    data = collection.get(where={"$and": [{"doc": doc}, {"page": page}]})
+    pairs = sorted(
+        zip(data["ids"], data["documents"] or []),
+        key=lambda pair: int(pair[0].rsplit("-", 1)[1]),
+    )
+    return "\n".join(text for _, text in pairs)
+
+
+def tokenize(text):
+    return re.findall(r"\w+", text.lower())
+
+
+def retrieve(query, doc_filter=None):
     count = collection.count()
     if count == 0:
         return []
+    where: Where | None = {"doc": doc_filter} if doc_filter else None
 
-    query_embedding = model.encode([question]).tolist()
-    if doc_filter:
-        results = collection.query(
-            query_embeddings=query_embedding,
-            n_results=min(top_k, count),
-            where={"doc": doc_filter},
-        )
-    else:
-        results = collection.query(
-            query_embeddings=query_embedding,
-            n_results=min(top_k, count),
-        )
-
-    documents = results["documents"]
-    metadatas = results["metadatas"]
-    distances = results["distances"]
-    if not documents or not metadatas or not distances:
+    # 1. Meaning-based search
+    res = collection.query(
+        query_embeddings=model.encode([query]).tolist(),
+        n_results=min(CANDIDATES, count),
+        where=where,
+    )
+    all_distances = res["distances"]
+    if not res["ids"] or not all_distances:
+        return []
+    vector_ids = res["ids"][0]
+    distances = all_distances[0]
+    if not distances or distances[0] > MAX_DISTANCE:   # refuse off-topic questions
         return []
 
+    # 2. Keyword search
+    data = collection.get(where=where, include=["documents", "metadatas"])
+    ids = data["ids"]
+    documents = data["documents"]
+    metadatas = data["metadatas"]
+    if not ids or not documents or not metadatas:
+        return []
+    scores = BM25Okapi([tokenize(t) for t in documents]).get_scores(tokenize(query))
+    order = sorted(range(len(ids)), key=lambda i: scores[i], reverse=True)[:CANDIDATES]
+    keyword_ids = [ids[i] for i in order if scores[i] > 0]
+
+    # 3. Reciprocal Rank Fusion
+    fused: dict[str, float] = {}
+    for ranking in (vector_ids, keyword_ids):
+        for rank, chunk_id in enumerate(ranking, 1):
+            fused[chunk_id] = fused.get(chunk_id, 0.0) + 1.0 / (60 + rank)
+
+    meta_by_id = dict(zip(ids, metadatas))
+    text_by_id = dict(zip(ids, documents))
+    dist_by_id = dict(zip(vector_ids, distances))
+
+    # 4. Rerank the best candidates with the cross-encoder
+    candidates = sorted(fused, key=lambda cid: fused[cid], reverse=True)[:CANDIDATES]
+    rerank_scores = reranker.predict([(query, text_by_id[c]) for c in candidates])
+    ranked = sorted(
+        zip(candidates, rerank_scores), key=lambda pair: float(pair[1]), reverse=True
+    )
+
+    pages: dict[tuple[str, int], float] = {}
+    for chunk_id, _ in ranked:
+        meta = meta_by_id.get(chunk_id)
+        if not meta:
+            continue
+        raw_page = meta["page"]
+        if not isinstance(raw_page, int):
+            continue
+        key = (str(meta["doc"]), raw_page)
+        if key not in pages:
+            # 1.0 is a placeholder for keyword-only matches
+            pages[key] = float(dist_by_id.get(chunk_id, 1.0))
+
+    return [
+        {"doc": d, "page": p, "distance": dist, "text": page_chunks(d, p)}
+        for (d, p), dist in list(pages.items())[:MAX_PAGES]
+    ]
+
+
+def load_pages(pages, doc_filter=None):
+    """Read the requested pages directly, with images so diagrams are visible."""
+    if doc_filter:
+        docs = [doc_filter]
+    else:
+        metas = collection.get(include=["metadatas"])["metadatas"] or []
+        docs = sorted({str(m["doc"]) for m in metas if m and "doc" in m})
+
     hits = []
-    for text, meta, dist in zip(
-        documents[0],
-        metadatas[0],
-        distances[0],
-    ):
-        page = meta["page"]
-        hits.append({
-            "text": text,
-            "doc": str(meta["doc"]),
-            "page": page if isinstance(page, int) else 0,
-            "distance": float(dist),
-        })
+    for doc in docs:
+        safe_doc = os.path.basename(doc)
+        for folder in ("uploads", "documents"):
+            path = os.path.join(BASE_DIR, folder, safe_doc)
+            if not os.path.isfile(path):
+                continue
+            with fitz.open(path) as pdf:
+                for p in pages:
+                    if 1 <= p <= len(pdf) and len(hits) < MAX_PAGES:
+                        page = pdf.load_page(p - 1)
+                        raw_text = page.get_text("text")
+                        text = raw_text.strip() if isinstance(raw_text, str) else ""
+                        hits.append({
+                            "doc": safe_doc, "page": p, "distance": 0.0,
+                            "text": text,
+                            "image": page.get_pixmap(dpi=100).tobytes("png"),
+                        })
+            break
     return hits
 
 
-def build_user_message(question, hits):
-    sources = "\n\n".join(
-        f"[Source {i}: {h['doc']}, p.{h['page']}]\n{h['text']}"
-        for i, h in enumerate(hits, start=1)
-    )
-    return f"Sources:\n{sources}\n\nQuestion: {question}"
+def call_llm(question, topic, hits):
+    contents = []
+    for h in hits:
+        contents.append(f"[Source: {h['doc']}, p.{h['page']}]\n{h['text']}")
+        if "image" in h:
+            contents.append(types.Part.from_bytes(data=h["image"], mime_type="image/png"))
+    contents.append(f"Topic: {topic}\nStudent's request: {question}")
 
-
-# ---------- LLM layer (swap this function to change provider) ----------
-def call_llm(user_message):
     response = client.models.generate_content(
         model=LLM_MODEL,
-        contents=user_message,
+        contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
-            max_output_tokens=1000,
-            temperature=0.2,          # low = more factual, less creative
+            max_output_tokens=4000,
+            temperature=0.2,
         ),
     )
     return response.text or NOT_FOUND
 
 
-# ---------- Main RAG function ----------
-def answer(question, doc_filter=None):
-    hits = retrieve(question, doc_filter=doc_filter)
-    relevant = [h for h in hits if h["distance"] <= MAX_DISTANCE]
+def answer(question, doc_filter=None, history=None):
+    topic = rewrite_question(question, history)
+    pages = requested_pages(question)
+    hits = load_pages(pages, doc_filter) if pages else retrieve(topic, doc_filter)
 
-    # No close match: skip the LLM call (saves quota, avoids hallucination)
-    if not relevant:
+    if not hits:
         return NOT_FOUND, []
-
     try:
-        text = call_llm(build_user_message(question, relevant))
+        return call_llm(question, topic, hits), hits
     except Exception as e:
-        return f"LLM error: {e}", relevant
-
-    return text, relevant
+        return f"LLM error: {e}", hits
 
 
 def run_text_action(action, selected_text, doc_name=None, page=None):
-    instructions = {
-        "explain": (
-            "Explain the following passage clearly and simply for a student. "
-            "Break down any key terms or concepts using ONLY the passage."
-        ),
-        "summarise": (
-            "Summarise the following passage in concise bullet points. "
-            "Capture only the key points from the passage."
-        ),
-        "rewrite": (
-            "Rewrite the following passage in clearer, easier-to-read study notes "
-            "without adding outside information."
-        ),
+    tasks = {
+        "explain": "Explain this passage clearly and simply for a student.",
+        "summarise": "Summarise this passage in concise bullet points.",
+        "rewrite": "Rewrite this passage as clear study notes.",
     }
-    task = instructions.get(action)
-    if not task:
+    if action not in tasks:
         raise ValueError(f"Unsupported action: {action}")
-
-    source_label = ""
-    if doc_name and page:
-        source_label = f" (from {doc_name}, p.{page})"
-    elif doc_name:
-        source_label = f" (from {doc_name})"
-
-    prompt = f"{task}\n\nPassage{source_label}:\n\"\"\"\n{selected_text}\n\"\"\""
     response = client.models.generate_content(
         model=LLM_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=(
-                "You are StudyMate AI, a helpful study assistant. "
-                "Work strictly from the passage provided by the user."
-            ),
-            max_output_tokens=1000,
-            temperature=0.3,
-        ),
+        contents=f'{tasks[action]} Use only the passage.\n\n"""\n{selected_text}\n"""',
+        config=types.GenerateContentConfig(max_output_tokens=2000, temperature=0.3),
     )
     return response.text or "No response generated."
 
 
-# ---------- Terminal chat ----------
 if __name__ == "__main__":
-    print("StudyMate AI ready. Type 'exit' to quit.")
     while True:
         q = input("\nAsk a question (or 'exit'): ").strip()
-        if not q:
-            continue
         if q.lower() == "exit":
             break
-
-        text, sources = answer(q)
-        print("\n" + text)
-
-        if sources:
-            print("\nSources used:")
-            for s in sources:
-                print(f"  - {s['doc']}, page {s['page']} (distance {s['distance']:.2f})")
+        if q:
+            print("\n" + answer(q)[0])
